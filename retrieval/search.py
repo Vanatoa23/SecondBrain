@@ -8,6 +8,7 @@ score and truncated to a token output budget.
 
 from __future__ import annotations
 
+import os
 from concurrent.futures import ThreadPoolExecutor
 
 from pipeline.chunk import estimate_tokens  # ~4 chars/token estimate
@@ -30,6 +31,67 @@ REVIEW_PENALTY = REVIEW_STATUS_PENALTY  # 0.5 when review_status startswith "inv
 GRAPH_RANKINGS = ("auto", "expand", "pagerank")
 
 DEFAULT_TOKEN_BUDGET = 8000  # max estimated tokens of returned result content
+DEFAULT_RERANK_LIMIT = 15  # cap cross-encoder pairs while preserving per-method diversity
+
+
+def _rerank_limit(top_k: int) -> int:
+    raw = os.environ.get("SECONDBRAIN_RERANK_LIMIT", "").strip()
+    base = DEFAULT_RERANK_LIMIT
+    if raw:
+        try:
+            base = max(1, int(raw))
+        except ValueError:
+            base = DEFAULT_RERANK_LIMIT
+    return max(int(top_k), base)
+
+
+def _select_rerank_candidates(
+    merged: list[dict],
+    by_method: dict[str, list[dict]],
+    limit: int,
+) -> list[dict]:
+    """Select up to ``limit`` candidates for cross-encoder reranking.
+
+    Round-robins across active methods first so FTS and graph/PageRank hits
+    (whose raw scores sit on smaller numeric scales than cosine similarity)
+    always get representation alongside vector hits, then fills any remaining
+    slots from ``merged`` in score order.
+    """
+    if len(merged) <= limit:
+        return merged
+
+    by_id = {c["id"]: c for c in merged}
+    selected: list[dict] = []
+    seen: set = set()
+
+    # Round-robin across non-empty method lists so each signal gets fair slots.
+    method_lists = [rows for rows in by_method.values() if rows]
+    idx = 0
+    while len(selected) < limit and method_lists:
+        progressed = False
+        for rows in method_lists:
+            if idx < len(rows):
+                progressed = True
+                nid = rows[idx]["id"]
+                if nid not in seen and nid in by_id:
+                    seen.add(nid)
+                    selected.append(by_id[nid])
+                    if len(selected) >= limit:
+                        break
+        if not progressed:
+            break
+        idx += 1
+
+    # Fill any remaining slots from merged in score order.
+    if len(selected) < limit:
+        for c in merged:
+            if c["id"] not in seen:
+                seen.add(c["id"])
+                selected.append(c)
+                if len(selected) >= limit:
+                    break
+
+    return selected
 
 
 def _apply_token_budget(results: list[dict], token_budget: int) -> list[dict]:
@@ -143,7 +205,8 @@ def search(
         by_method: dict[str, list[dict]] = {m: futures[m].result() for m in methods}
 
     merged = merge_results(by_method)
-    ranked = rerank(query, merged)  # score ALL merged candidates
+    candidates = _select_rerank_candidates(merged, by_method, _rerank_limit(top_k))
+    ranked = rerank(query, candidates)  # score diverse top merged candidates
 
     # Final ranking: rerank score with the staleness penalty and the
     # review-status penalty applied, so a stale or invalidated item can no
