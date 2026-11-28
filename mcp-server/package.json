@@ -8,7 +8,9 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "node test/smoke.mjs"
+    "start:http": "node dist/http.js",
+    "test": "node test/smoke.mjs",
+    "test:http": "node test/http.mjs"
   },
   "engines": {
     "node": ">=18"

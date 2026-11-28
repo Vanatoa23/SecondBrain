@@ -1,0 +1,19 @@
+{
+  "_comment": "Example remote Streamable HTTP MCP client configuration for Second Brain. Replace https://brain.example.com with your Caddy HTTPS domain and replace dummy-* tokens with >=32-char random secrets from your secret manager. Use the read-only entry by default; only attach the write entry to trusted clients.",
+  "mcpServers": {
+    "secondbrain-remote-read": {
+      "type": "streamable-http",
+      "url": "https://brain.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer dummy-read-token-replace-with-32-char-random-secret"
+      }
+    },
+    "secondbrain-remote-write": {
+      "type": "streamable-http",
+      "url": "https://brain.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer dummy-write-token-replace-with-32-char-random-secret"
+      }
+    }
+  }
+}
