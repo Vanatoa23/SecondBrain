@@ -1,0 +1,84 @@
+# Second Brain Production Stack (Nebius VM / Docker Compose)
+# Services:
+#   - postgres: PostgreSQL 16 + pgvector (internal Docker network only, never exposed publicly)
+#   - secondbrain-http: Remote Streamable HTTP MCP + REST/OpenAPI server (internal network only)
+#   - caddy: Automatic HTTPS (Let's Encrypt) reverse proxy exposing ports 80/443
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: secondbrain-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-secondbrain}
+    volumes:
+      - secondbrain_pgdata:/var/lib/postgresql/data
+      - ../db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-secondbrain}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - secondbrain-net
+
+  secondbrain-http:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: secondbrain-http
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-secondbrain}
+      SECONDBRAIN_READ_TOKEN: ${SECONDBRAIN_READ_TOKEN:?Set SECONDBRAIN_READ_TOKEN (>=32 chars) in .env}
+      SECONDBRAIN_WRITE_TOKEN: ${SECONDBRAIN_WRITE_TOKEN:-}
+      SECONDBRAIN_PUBLIC_URL: https://${SECONDBRAIN_DOMAIN:?Set SECONDBRAIN_DOMAIN in .env}
+      SECONDBRAIN_HTTP_HOST: 0.0.0.0
+      SECONDBRAIN_HTTP_PORT: "3100"
+      SECONDBRAIN_ALLOW_NON_LOOPBACK: "1"
+      SECONDBRAIN_MAX_BODY_BYTES: ${SECONDBRAIN_MAX_BODY_BYTES:-2097152}
+      SECONDBRAIN_RATE_LIMIT_MAX: ${SECONDBRAIN_RATE_LIMIT_MAX:-120}
+      SECONDBRAIN_RATE_LIMIT_WINDOW_MS: ${SECONDBRAIN_RATE_LIMIT_WINDOW_MS:-60000}
+      SECONDBRAIN_REQUIRE_EXTERNAL_APPROVAL: ${SECONDBRAIN_REQUIRE_EXTERNAL_APPROVAL:-1}
+      SECONDBRAIN_EXTERNAL_ALLOWLIST: ${SECONDBRAIN_EXTERNAL_ALLOWLIST:-}
+    volumes:
+      - secondbrain_hf_cache:/data/hf-cache
+      - secondbrain_state:/data/state
+    networks:
+      - secondbrain-net
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: secondbrain-caddy
+    restart: unless-stopped
+    depends_on:
+      secondbrain-http:
+        condition: service_healthy
+    environment:
+      SECONDBRAIN_DOMAIN: ${SECONDBRAIN_DOMAIN:?Set SECONDBRAIN_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - secondbrain-net
+
+volumes:
+  secondbrain_pgdata:
+  secondbrain_hf_cache:
+  secondbrain_state:
+  caddy_data:
+  caddy_config:
+
+networks:
+  secondbrain-net:
+    driver: bridge

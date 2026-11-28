@@ -1,0 +1,20 @@
+# Automatic HTTPS reverse proxy for Second Brain Remote HTTP MCP + REST API
+# Set SECONDBRAIN_DOMAIN in deploy/.env (e.g. brain.example.com)
+
+{$SECONDBRAIN_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	reverse_proxy secondbrain-http:3100 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Real-IP {remote_host}
+		flush_interval -1
+	}
+}
