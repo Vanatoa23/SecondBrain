@@ -2,10 +2,24 @@
 
 from __future__ import annotations
 
+import os
+
 import numpy as np
 
 _MODEL_NAME = "BAAI/bge-reranker-v2-m3"
+DEFAULT_MAX_CHARS = 1500
+DEFAULT_MAX_LENGTH = 512
 _model = None
+
+
+def _env_int(name: str, default: int, minimum: int = 64) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return max(minimum, int(raw))
+    except ValueError:
+        return default
 
 
 def _get_model():
@@ -13,7 +27,10 @@ def _get_model():
     if _model is None:
         from sentence_transformers import CrossEncoder
 
-        _model = CrossEncoder(_MODEL_NAME)
+        _model = CrossEncoder(
+            _MODEL_NAME,
+            max_length=_env_int("SECONDBRAIN_RERANK_MAX_LENGTH", DEFAULT_MAX_LENGTH, minimum=128),
+        )
     return _model
 
 
@@ -25,12 +42,13 @@ def _sigmoid(x: np.ndarray) -> np.ndarray:
 def _pair_document(c: dict, text_field: str) -> str:
     """Rerank pair document: title + graph edge context + content."""
     via = c.get("via_relationship") or {}
+    max_chars = _env_int("SECONDBRAIN_RERANK_MAX_CHARS", DEFAULT_MAX_CHARS, minimum=128)
     return (
         (c.get("title") or "")
         + "\n"
         + (via.get("context") or "")
         + "\n"
-        + (c.get(text_field, "") or "")[:4096]
+        + (c.get(text_field, "") or "")[:max_chars]
     )
 
 
