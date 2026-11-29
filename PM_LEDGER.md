@@ -22,6 +22,15 @@
 
 ---
 
+## [2026-11-29 17:19] ARCHITECTURE: Canonical application ontology (`ontology.json` v1.0.0) established from audit + independent inspection
+- **Decided by**: User (following edge audit review + independent graph inspection)
+- **Rationale**: Comparing the real-corpus edge audit (20 sampled edges from `scripts/audit_edges.py`) against an independent read-only codebase inspection confirmed active vocabulary drift: (1) `mcp-server/src/index.ts` and `db/schema.sql` advertise `contradiction`/`related` while `pipeline/extract.py` and `scripts/curator.py` use `contradicts`/`relates_to`, and free-text `link_items` already introduced non-canonical types (`part_of`, `course_notes`) stored as `bidirectional`; (2) `associative` auto-links accounted for 17/20 sampled edges; (3) `metadata.entity_type` is unvalidated free-text; (4) `relationships.strength` mixes cosine similarity, LLM confidence, `1.0`, and `NULL`; (5) `pipeline/ingest.py` stores `extracted_from` as `doc -> entity`. Adopted a single, lightweight, git-versioned `ontology.json` (no OWL/RDF/SPARQL, no strict domain/range matrices, no premature PROV-O/SKOS layer). Promoted `part_of` to canonical based on live-corpus usage and mapped deprecated aliases (`contradiction`, `related`, `course_notes`, `problem-solution`, `cause-effect`).
+- **Impact**: `ontology.json` is now the single source of truth for node types, entity subtypes, relation types, URI schemes, strength semantics, and metadata keys. Any change to graph types, extraction prompts, MCP `link_items`, curator queries, or schema metadata MUST update `ontology.json` (bump version) and be logged in `PM_LEDGER.md`. Follow-up implementation task: wire `ontology.json` directly into `pipeline/extract.py`, `mcp-server/src/index.ts`, and `scripts/curator.py` (and reconcile `extracted_from` direction + entity alias resolution).
+- **Related**: `ontology.json`, `pipeline/extract.py`, `pipeline/ingest.py`, `mcp-server/src/index.ts`, `scripts/curator.py`, `db/schema.sql`, `README.md`, `PM_INSTRUCTIONS.md`
+- **Status**: Active
+
+---
+
 ## [2026-11-27 23:30] PRIORITY+PROCESS: Local-ops & dogfooding hardening (Option A) ahead of Phase 6
 - **Decided by**: User (selected Option A: harden local daily-driver ops & dogfood on real corpus before building Phase 6)
 - **Rationale**: Phases 0–5 are merged on `main` (`1791518`), but had only been validated on synthetic/golden fixtures and lacked persistent Docker Compose setup, `.env.example`, a read-only readiness checker, scheduled maintenance templates, and upper-bounded Python dependency constraints. Building Phase 6 (digests, cross-project suggestions, gap reports) after running one real-corpus loop ensures proactive intelligence is tuned to real graph signals rather than synthetic heuristics.

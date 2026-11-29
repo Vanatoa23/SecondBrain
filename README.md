@@ -246,6 +246,8 @@ erDiagram
 
 Ontology: start with a deliberately small set of entity types (Person, Project, Technology, Concept, Paper, Decision, Lesson, Idea, Subject-area, Experiment) and relation predicates (uses, depends_on, relates_to, contradicts, supersedes, taught_in, evaluated_in, produced_by, applies_to). Extend only when the curator hits something that does not fit; a small ontology is what keeps weights meaningful.
 
+> **Canonical ontology maintenance (`ontology.json`):** The machine-readable, git-versioned application vocabulary lives in [`ontology.json`](ontology.json) (read-only to agents; changes proposed via `flag_issue` and approved by the human/PM). Whenever node types, entity subtypes, relation types, URI schemes, `strength` semantics, or `metadata` keys change in `pipeline/extract.py`, `pipeline/ingest.py`, `mcp-server/src/index.ts`, `scripts/curator.py`, `bridge.py`, or `db/schema.sql`, **update `ontology.json` (bump `version` and `updated_at`) and log the change in `PM_LEDGER.md`** so all components stay in sync.
+
 **Relationship weighting methodology (revised in v2)**
 
 A single weight is insufficient. Distinguish these dimensions per relationship:

@@ -82,6 +82,7 @@ plus indexes for pgvector. Test with sample data. Time: 2 hours."
 
 ### Documentation
 - Update Project Ledger for all decisions
+- Keep `ontology.json` up to date (bump `version`/`updated_at` and log in `PM_LEDGER.md`) whenever node types, entity subtypes, relation types, URI schemes, edge strength semantics, or `metadata` keys change
 - Add inline comments for complex logic
 - Maintain README.md as user-facing docs
 - Keep ROADMAP.md updated with progress
